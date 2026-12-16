@@ -18,6 +18,7 @@ const FEATURES = [
 export function AuthPage({ onLogin, onRegister, onResetPassword, onUpdatePassword, authState, onBack, onTermos, onPrivacidade }) {
   const [mode,            setMode]            = useState('login')
   const [registeredEmail, setRegisteredEmail] = useState('')
+  const [forgotEmail,     setForgotEmail]     = useState('')
 
   const handleRegister = async (name, email, password) => {
     const ok = await onRegister(name, email, password)
@@ -140,7 +141,7 @@ export function AuthPage({ onLogin, onRegister, onResetPassword, onUpdatePasswor
                   onSubmit={onLogin}
                   auth={authState}
                   onSwitch={() => { setMode('register'); authState.clearError?.() }}
-                  onForgot={() => { setMode('forgot'); authState.clearError?.() }}
+                  onForgot={typedEmail => { setForgotEmail(typedEmail || ''); setMode('forgot'); authState.clearError?.() }}
                 />
               )}
               {mode === 'register' && (
@@ -154,6 +155,7 @@ export function AuthPage({ onLogin, onRegister, onResetPassword, onUpdatePasswor
                 <ForgotPasswordForm
                   onSubmit={onResetPassword}
                   auth={authState}
+                  initialEmail={forgotEmail}
                   onBack={() => { setMode('login'); authState.clearError?.() }}
                 />
               )}

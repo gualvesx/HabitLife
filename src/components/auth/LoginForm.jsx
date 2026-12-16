@@ -45,8 +45,8 @@ export function LoginForm({ onSubmit, auth, onSwitch, onForgot }) {
 
       {onForgot && (
         <div className={s.forgotRow}>
-          <button type="button" className={s.switchLink} onClick={onForgot}>
-            Esqueci minha senha
+          <button type="button" className={s.switchLink} onClick={() => onForgot(email)}>
+            Esqueceu a senha?
           </button>
         </div>
       )}

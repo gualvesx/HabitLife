@@ -588,13 +588,8 @@ nav, section, footer { position: relative; z-index: 10; }
   .pillars, .timeline, .footer { padding: 72px 22px; }
   .pillarsGrid { grid-template-columns: 1fr; }
   .statsInner  { grid-template-columns: 1fr 1fr; }
-.brainFrame { width: 340px; height: 340px; }
+  .brainFrame  { width: min(340px, calc(100vw - 44px)); height: min(340px, calc(100vw - 44px)); }
   .footer      { flex-direction: column; gap: 10px; text-align: center; padding: 24px 22px; }
-}
-
-/* ── Brain responsive ── */
-@media (max-width: 640px) {
-  .brainFrame { width: 320px !important; height: 320px !important; }
 }
 
 /* ── Android APK download badge ───────────────────────────────────────── */

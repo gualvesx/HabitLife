@@ -234,15 +234,16 @@ function useScrollDarkness() {
 // ─────────────────────────────────────────────────────────────────────────────
 // IntersectionObserver reveal
 // ─────────────────────────────────────────────────────────────────────────────
-function useReveal(threshold = 0.12) {
+function useReveal(threshold = 0.12, initial = false) {
   const ref = useRef(null)
-  const [vis, setVis] = useState(false)
+  const [vis, setVis] = useState(initial)
   useEffect(() => {
+    if (initial) { setVis(true); return }
     const el = ref.current; if (!el) return
     const obs = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setVis(true); obs.disconnect() } }, { threshold })
     obs.observe(el)
     return () => obs.disconnect()
-  }, [threshold])
+  }, [threshold, initial])
   return [ref, vis]
 }
 
@@ -372,7 +373,7 @@ export function LandingPage({ onEnter }) {
   useThreeScene(canvasRef)
   const darkness = useScrollDarkness()
 
-  const [heroRef,     heroVis]     = useReveal(0.05)
+  const [heroRef,     heroVis]     = useReveal(0.05, true)
   const [pillarsRef,  pillarsVis]  = useReveal(0.05)
   const [timelineRef, timelineVis] = useReveal(0.05)
   const [statsRef,    statsVis]    = useReveal(0.08)

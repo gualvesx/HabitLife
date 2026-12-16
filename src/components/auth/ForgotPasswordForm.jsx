@@ -4,8 +4,8 @@ import { Button } from '../ui/Button'
 import { Icon } from '../../constants/icons'
 import s from './AuthForm.module.css'
 
-export function ForgotPasswordForm({ onSubmit, auth, onBack }) {
-  const [email, setEmail] = useState('')
+export function ForgotPasswordForm({ onSubmit, auth, onBack, initialEmail = '' }) {
+  const [email, setEmail] = useState(initialEmail)
   const [sent,  setSent]  = useState(false)
 
   const handleSubmit = async e => {
