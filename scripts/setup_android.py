@@ -229,10 +229,70 @@ with open(f"{plugin_dir}/AlarmReceiver.java", "w") as f:
     f.write(alarm_receiver)
 print("✓ AlarmReceiver.java written")
 
-# ── 3. MainActivity.java — registra o plugin ──────────────────────────────────
+# ── 2b. DeepLinkPlugin.java — recebe links com.habitlife.app://auth-callback ─
+deeplink_plugin = """\
+package com.habitlife.app;
+
+import android.content.Intent;
+import android.net.Uri;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "DeepLinkPlugin")
+public class DeepLinkPlugin extends Plugin {
+    private static DeepLinkPlugin instance;
+    private static String pendingUrl;
+
+    @Override
+    public void load() {
+        instance = this;
+        Intent intent = getActivity() != null ? getActivity().getIntent() : null;
+        captureIntent(intent);
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        captureIntent(intent);
+    }
+
+    public static void captureIntent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        String url = data.toString();
+        if (!url.startsWith("com.habitlife.app://")) return;
+
+        pendingUrl = url;
+        if (instance != null) {
+            JSObject ret = new JSObject();
+            ret.put("url", url);
+            instance.notifyListeners("deepLinkOpen", ret, true);
+        }
+    }
+
+    @PluginMethod
+    public void getInitialUrl(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("url", pendingUrl);
+        pendingUrl = null;
+        call.resolve(ret);
+    }
+}
+"""
+
+with open(f"{plugin_dir}/DeepLinkPlugin.java", "w") as f:
+    f.write(deeplink_plugin)
+print("✓ DeepLinkPlugin.java written")
+
+# ── 3. MainActivity.java — registra os plugins ────────────────────────────────
 main_java = """\
 package com.habitlife.app;
 
+import android.content.Intent;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 
@@ -240,7 +300,14 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AlarmPlugin.class);
+        registerPlugin(DeepLinkPlugin.class);
         super.onCreate(savedInstanceState);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        setIntent(intent);
+        super.onNewIntent(intent);
     }
 }
 """
@@ -249,7 +316,7 @@ with open(f"{plugin_dir}/MainActivity.java", "w") as f:
     f.write(main_java)
 print("✓ MainActivity.java written")
 
-# ── 4. AndroidManifest.xml — permissões + receiver ───────────────────────────
+# ── 4. AndroidManifest.xml — permissões + receiver + deep link ───────────────
 manifest_path = "android/app/src/main/AndroidManifest.xml"
 with open(manifest_path, "r") as f:
     manifest = f.read()
@@ -266,6 +333,18 @@ for perm in permissions:
     if perm not in manifest:
         manifest = manifest.replace('<application', f'{tag}\n    <application', 1)
         print(f"✓ permission: {perm}")
+
+# Adiciona o intent-filter para abrir links com.habitlife.app://auth-callback no APK
+deeplink_filter = """\
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.habitlife.app" android:host="auth-callback" />
+            </intent-filter>"""
+if 'android:scheme="com.habitlife.app"' not in manifest:
+    manifest = manifest.replace('</activity>', f'\n{deeplink_filter}\n\n        </activity>', 1)
+    print("✓ Deep link intent-filter added to AndroidManifest.xml")
 
 # Adiciona o BroadcastReceiver no <application>
 receiver_tag = '<receiver android:name=".AlarmReceiver" android:exported="false" />'

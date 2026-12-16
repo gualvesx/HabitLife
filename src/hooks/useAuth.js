@@ -1,34 +1,104 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { supabase, getAuthRedirectUrl } from '../utils/supabase'
+import { supabase, getAuthRedirectUrl, NATIVE_REDIRECT_URL } from '../utils/supabase'
 
-const isRecoveryUrl = () => {
-  if (typeof window === 'undefined') return false
-  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
-  const searchParams = new URLSearchParams(window.location.search)
-  return hashParams.get('type') === 'recovery' || searchParams.get('type') === 'recovery'
+const parseAuthParams = rawUrl => {
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    return { hashParams: new URLSearchParams(), searchParams: new URLSearchParams() }
+  }
+  try {
+    const u = new URL(rawUrl)
+    return {
+      hashParams:   new URLSearchParams(u.hash.replace(/^#/, '')),
+      searchParams: new URLSearchParams(u.search),
+    }
+  } catch {
+    const [beforeHash, hash = ''] = rawUrl.split('#')
+    const [, search = ''] = beforeHash.split('?')
+    return {
+      hashParams:   new URLSearchParams(hash),
+      searchParams: new URLSearchParams(search),
+    }
+  }
 }
 
-const readUrlAuthError = () => {
-  if (typeof window === 'undefined') return ''
-  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
-  const searchParams = new URLSearchParams(window.location.search)
+const getAuthErrorFromParams = ({ hashParams, searchParams }) => {
   const desc = hashParams.get('error_description') || searchParams.get('error_description')
-  const err = hashParams.get('error') || searchParams.get('error')
+  const err  = hashParams.get('error') || searchParams.get('error')
   if (!desc && !err) return ''
   return desc || 'Link inválido ou expirado. Solicite um novo email.'
 }
 
+const isRecoveryParams = ({ hashParams, searchParams }) =>
+  hashParams.get('type') === 'recovery' || searchParams.get('type') === 'recovery'
+
+const getInitialWindowUrl = () => (typeof window !== 'undefined' ? window.location.href : '')
+
 export function useAuth() {
   const [user,         setUser]         = useState(null)
   const [loading,      setLoading]      = useState(true)
-  const [error,        setError]        = useState(() => readUrlAuthError())
-  const [recoveryMode, setRecoveryMode] = useState(() => isRecoveryUrl())
-  const mountedRef = useRef(true)
+  const [error,        setError]        = useState(() => getAuthErrorFromParams(parseAuthParams(getInitialWindowUrl())))
+  const [recoveryMode, setRecoveryMode] = useState(() => isRecoveryParams(parseAuthParams(getInitialWindowUrl())))
+  const mountedRef     = useRef(true)
+  const handledUrlsRef = useRef(new Set())
+
+  const handleDeepLinkUrl = useCallback(async rawUrl => {
+    if (!rawUrl || !rawUrl.startsWith(NATIVE_REDIRECT_URL)) return
+    if (handledUrlsRef.current.has(rawUrl)) return
+    handledUrlsRef.current.add(rawUrl)
+
+    const params = parseAuthParams(rawUrl)
+    const urlErr = getAuthErrorFromParams(params)
+    if (urlErr) {
+      if (mountedRef.current) {
+        setError(urlErr)
+        setRecoveryMode(false)
+        setLoading(false)
+      }
+      return
+    }
+
+    const { hashParams, searchParams } = params
+    const isRecovery   = isRecoveryParams(params)
+    const accessToken  = hashParams.get('access_token')
+    const refreshToken = hashParams.get('refresh_token')
+    const code         = searchParams.get('code')
+
+    if (!accessToken && !code) return
+
+    if (mountedRef.current) {
+      setError('')
+      setLoading(true)
+      if (isRecovery) setRecoveryMode(true)
+    }
+
+    try {
+      const result = accessToken && refreshToken
+        ? await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
+        : code
+          ? await supabase.auth.exchangeCodeForSession(code)
+          : { data: null, error: new Error('Sessão inválida no link.') }
+
+      if (!mountedRef.current) return
+      if (result.error) {
+        setError(result.error.message || 'Link inválido ou expirado. Solicite um novo email.')
+        setRecoveryMode(false)
+      } else if (result.data?.session?.user) {
+        setUser(result.data.session.user)
+      }
+    } catch {
+      if (mountedRef.current) {
+        setError('Não foi possível validar o link. Tente novamente.')
+        setRecoveryMode(false)
+      }
+    } finally {
+      if (mountedRef.current) setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     mountedRef.current = true
 
-    if (readUrlAuthError()) {
+    if (getAuthErrorFromParams(parseAuthParams(getInitialWindowUrl()))) {
       window.history.replaceState(null, '', window.location.pathname)
     }
 
@@ -45,7 +115,25 @@ export function useAuth() {
       setLoading(false)
     })
 
-    // 2. Also call getSession to handle the case where the session already
+    // 2. Handle native Android APK deep link (cold start + warm resume)
+    const deepLinkPlugin = window?.Capacitor?.Plugins?.DeepLinkPlugin
+    let deepLinkListener = null
+    if (deepLinkPlugin) {
+      deepLinkPlugin.getInitialUrl?.()
+        .then(res => { if (res?.url) handleDeepLinkUrl(res.url) })
+        .catch(() => {})
+
+      Promise.resolve(
+        deepLinkPlugin.addListener?.('deepLinkOpen', res => {
+          if (res?.url) handleDeepLinkUrl(res.url)
+        })
+      ).then(handle => {
+        if (mountedRef.current) deepLinkListener = handle
+        else handle?.remove?.()
+      }).catch(() => {})
+    }
+
+    // 3. Also call getSession to handle the case where the session already
     //    exists (e.g. page reload) and onAuthStateChange won't fire again
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!mountedRef.current) return
@@ -62,8 +150,9 @@ export function useAuth() {
     return () => {
       mountedRef.current = false
       subscription.unsubscribe()
+      deepLinkListener?.remove?.()
     }
-  }, [])
+  }, [handleDeepLinkUrl])
 
   // ── Login ───────────────────────────────────────────────────────────────
   const login = useCallback(async (email, password) => {

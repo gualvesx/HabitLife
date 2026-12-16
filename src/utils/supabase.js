@@ -3,21 +3,24 @@ import { createClient } from '@supabase/supabase-js'
 const url = import.meta.env.VITE_SUPABASE_URL || ''
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY || ''
 const DEFAULT_APP_URL = 'https://habitlife.ynm.com.br'
+export const NATIVE_REDIRECT_URL = 'com.habitlife.app://auth-callback'
 
 /**
- * Returns the public redirect URL for Supabase auth emails (signup / recovery).
- * Avoids Capacitor's device-local origin (https://localhost / capacitor://localhost)
- * so email links work in any browser or device.
+ * Returns the redirect URL for Supabase auth emails (signup / recovery).
+ * - Inside native Capacitor APK: uses custom scheme deep link so the email opens the APK directly.
+ * - On the web browser: uses the public web origin (never Capacitor's device-local origin).
  */
 export function getAuthRedirectUrl() {
+  if (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.()) {
+    return NATIVE_REDIRECT_URL
+  }
+
   const envUrl = import.meta.env.VITE_APP_URL?.trim().replace(/\/+$/, '')
   if (envUrl) return envUrl
 
   if (typeof window !== 'undefined') {
-    const isNative = Boolean(window.Capacitor?.isNativePlatform?.())
     const origin = window.location.origin
     if (
-      !isNative &&
       origin &&
       origin !== 'https://localhost' &&
       !origin.startsWith('capacitor://')
