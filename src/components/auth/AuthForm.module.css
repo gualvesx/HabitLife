@@ -40,6 +40,38 @@
 }
 .strengthWrap span { font-size: 11px; font-weight: 500; width: 40px; text-align: right; }
 
+/* ── Local-only preview entry ───────────────────────────────────────────── */
+.previewDivider {
+  display: flex; align-items: center; gap: 10px;
+  color: var(--text-2); font-size: 10.5px;
+  text-transform: uppercase; letter-spacing: 0.1em;
+}
+.previewDivider::before, .previewDivider::after {
+  content: ''; flex: 1; height: 1px; background: var(--border);
+}
+.previewBtn {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 11px 14px; border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent-soft); color: var(--text);
+  font-family: inherit; text-align: left; cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, transform 0.1s;
+}
+.previewBtn:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: var(--accent);
+}
+.previewBtn:active { transform: scale(0.99); }
+.previewBtn > svg:first-child { color: var(--accent); flex-shrink: 0; }
+.previewBtn > svg:last-child  { margin-left: auto; color: var(--text-2); flex-shrink: 0; }
+.previewBtnText {
+  display: flex; flex-direction: column;
+  font-size: 13px; font-weight: 600; line-height: 1.3;
+}
+.previewBtnText small {
+  font-size: 11px; font-weight: 400; color: var(--text-2); margin-top: 2px;
+}
+
 .switch     { font-size: 13px; color: var(--text-2); text-align: center; }
 .switchLink {
   background: none; border: none; cursor: pointer;

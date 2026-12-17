@@ -10,6 +10,7 @@ import { TimerPage }     from './TimerPage'
 import { StatsPage }     from './StatsPage'
 import { SettingsPage }  from './SettingsPage'
 import { capitalize }    from '../utils/capitalize'
+import { Icon }          from '../constants/icons'
 import { fireSystemNotification } from '../hooks/useTasks'
 import { todayKey }      from '../utils/date'
 import { requestAlarmPermissions, fireAlarmNow, scheduleTaskAlarms } from '../hooks/useNativeAlarm'
@@ -24,7 +25,7 @@ const PAGE_TITLES = {
   settings:  'Configurações',
 }
 
-export function AppShell({ user, dark, onToggleTheme, onLogout, tasks, taskLoading, taskActions, notifs }) {
+export function AppShell({ user, dark, onToggleTheme, onLogout, tasks, taskLoading, taskActions, notifs, preview = false }) {
   const [view,             setView]             = useState('dashboard')
   const [modalOpen,        setModalOpen]        = useState(false)
   const [editTask,         setEditTask]         = useState(null)
@@ -142,6 +143,16 @@ export function AppShell({ user, dark, onToggleTheme, onLogout, tasks, taskLoadi
         />
 
         <main className={s.main}>
+          {preview && (
+            <div className={s.previewBanner} role="status">
+              <Icon.Eye width={16} height={16} />
+              <span>
+                <strong>Modo preview</strong> — nada é salvo no banco. Suas alterações ficam apenas neste dispositivo.
+              </span>
+              <button type="button" onClick={onLogout}>Sair do preview</button>
+            </div>
+          )}
+
           <div className={s.pageHeader}>
             <h1 className={s.title}>{title}</h1>
             <p  className={s.sub}>{subtitle}</p>

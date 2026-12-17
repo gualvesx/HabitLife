@@ -19,6 +19,29 @@
   min-width: 0; overflow-x: hidden;
 }
 
+/* ── Local-only preview banner ─────────────────────────────────────────── */
+.previewBanner {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 18px; padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent-soft);
+  color: var(--text); font-size: 12.5px; line-height: 1.4;
+  animation: fadeUp var(--duration-slow) var(--ease-out);
+}
+.previewBanner > svg { flex-shrink: 0; color: var(--accent); }
+.previewBanner span { flex: 1; }
+.previewBanner strong { font-weight: 700; }
+.previewBanner button {
+  flex-shrink: 0; padding: 5px 12px; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: transparent; color: var(--accent);
+  font-family: inherit; font-size: 12px; font-weight: 600;
+  cursor: pointer; white-space: nowrap;
+  transition: background 0.15s;
+}
+.previewBanner button:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
 .pageHeader { margin-bottom: 22px; animation: fadeUp var(--duration-slow) var(--ease-out); }
 .title { font-size: 22px; font-weight: 700; letter-spacing: -0.035em; color: var(--text); }
 .sub   { font-size: 13px; color: var(--text-2); margin-top: 2px; }

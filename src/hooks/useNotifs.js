@@ -1,5 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../utils/supabase'
+import { storage } from '../utils/storage'
+
+const PREVIEW_NOTIFS_KEY = 'preview_notifs'
 
 const fromDB = row => ({
   id:      row.id,
@@ -62,13 +65,14 @@ const showSystemNotif = (title, message, url = '/') => {
   }
 }
 
-export function useNotifs(userId) {
+export function useNotifs(userId, localOnly = false) {
   const [notifs,  setNotifs]  = useState([])
   const channelRef = useRef(null)
 
   // ── Fetch ───────────────────────────────────────────────────────────────
   const fetchNotifs = useCallback(async () => {
     if (!userId) return
+    if (localOnly) { setNotifs(storage.get(PREVIEW_NOTIFS_KEY, [])); return }
     const { data, error } = await supabase
       .from('notifications')
       .select('*')
@@ -77,11 +81,12 @@ export function useNotifs(userId) {
       .limit(50)
 
     if (!error && data) setNotifs(data.map(fromDB))
-  }, [userId])
+  }, [userId, localOnly])
 
   // ── Realtime ─────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!userId) { setNotifs([]); return }
+    if (localOnly) { fetchNotifs(); return }
 
     fetchNotifs()
 
@@ -113,44 +118,64 @@ export function useNotifs(userId) {
 
     channelRef.current = channel
     return () => { supabase.removeChannel(channel) }
-  }, [userId, fetchNotifs])
+  }, [userId, fetchNotifs, localOnly])
+
+  // Preview: notifications stay on this device too.
+  useEffect(() => {
+    if (localOnly && userId) storage.set(PREVIEW_NOTIFS_KEY, notifs)
+  }, [localOnly, userId, notifs])
 
   // ── Actions ──────────────────────────────────────────────────────────────
   const add = useCallback(async ({ type, title, message }) => {
     if (!userId) return
+    if (localOnly) {
+      const notif = {
+        id:      `preview-notif-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        type, title, message: message || '', ts: Date.now(), read: false,
+      }
+      setNotifs(prev => [notif, ...prev])
+      return
+    }
     await supabase.from('notifications').insert({
       user_id: userId,
       type,
       title,
       message: message || '',
     })
-  }, [userId])
+  }, [userId, localOnly])
 
   const markRead = useCallback(async id => {
+    if (localOnly) {
+      setNotifs(prev => prev.map(n => n.id === id ? { ...n, read: true } : n))
+      return
+    }
     await supabase
       .from('notifications').update({ is_read: true })
       .eq('id', id).eq('user_id', userId)
     setNotifs(prev => prev.map(n => n.id === id ? { ...n, read: true } : n))
-  }, [userId])
+  }, [userId, localOnly])
 
   const markAllRead = useCallback(async () => {
+    if (localOnly) { setNotifs(prev => prev.map(n => ({ ...n, read: true }))); return }
     await supabase
       .from('notifications').update({ is_read: true })
       .eq('user_id', userId).eq('is_read', false)
     setNotifs(prev => prev.map(n => ({ ...n, read: true })))
-  }, [userId])
+  }, [userId, localOnly])
 
   const remove = useCallback(async id => {
+    if (localOnly) { setNotifs(prev => prev.filter(n => n.id !== id)); return }
     await supabase
       .from('notifications').delete()
       .eq('id', id).eq('user_id', userId)
     setNotifs(prev => prev.filter(n => n.id !== id))
-  }, [userId])
+  }, [userId, localOnly])
 
   const clear = useCallback(async () => {
+    if (localOnly) { setNotifs([]); return }
     await supabase.from('notifications').delete().eq('user_id', userId)
     setNotifs([])
-  }, [userId])
+  }, [userId, localOnly])
 
   const unread = notifs.filter(n => !n.read).length
 

@@ -4,7 +4,7 @@ import { Button } from '../ui/Button'
 import { Icon } from '../../constants/icons'
 import s from './AuthForm.module.css'
 
-export function LoginForm({ onSubmit, auth, onSwitch, onForgot }) {
+export function LoginForm({ onSubmit, onPreview, auth, onSwitch, onForgot }) {
   const [email, setEmail]       = useState('')
   const [password, setPassword] = useState('')
 
@@ -61,6 +61,20 @@ export function LoginForm({ onSubmit, auth, onSwitch, onForgot }) {
       <Button type="submit" fullWidth loading={auth.loading} size="lg">
         Entrar
       </Button>
+
+      {onPreview && (
+        <>
+          <div className={s.previewDivider}><span>ou</span></div>
+          <button type="button" className={s.previewBtn} onClick={onPreview}>
+            <Icon.Eye width={17} height={17} />
+            <span className={s.previewBtnText}>
+              Ver preview do dashboard
+              <small>Sem conta · nada é salvo online</small>
+            </span>
+            <Icon.Play width={13} height={13} />
+          </button>
+        </>
+      )}
 
       <p className={s.switch}>
         Não tem conta?{' '}

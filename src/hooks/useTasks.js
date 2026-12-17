@@ -1,6 +1,36 @@
 import { useState, useEffect, useCallback } from 'react'
 import { scheduleTaskAlarms } from './useNativeAlarm'
 import { supabase } from '../utils/supabase'
+import { storage } from '../utils/storage'
+
+// ── Preview (local-only) ────────────────────────────────────────────────────
+const PREVIEW_TASKS_KEY = 'preview_tasks'
+const previewId = () => `preview-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+
+const localTask = task => ({
+  ...task,
+  id:                task.id || previewId(),
+  name:              task.name || 'Sem nome',
+  cat:               task.cat || 'activity',
+  date:              task.date || '',
+  time:              task.time || '—',
+  done:              task.done ?? false,
+  desc:              task.desc || '',
+  priority:          task.priority ?? 2,
+  frequencyType:     task.frequencyType || 'none',
+  frequencyDays:     Array.isArray(task.frequencyDays) ? task.frequencyDays : [],
+  frequencyInterval: task.frequencyInterval ?? 1,
+  goalValue:         Number(task.goalValue) || 0,
+  currentValue:      Number(task.currentValue) || 0,
+  goalUnit:          task.goalUnit || '',
+  goalStep:          Number(task.goalStep) || 1,
+  project:           task.project || '',
+  subtasks:          Array.isArray(task.subtasks) ? task.subtasks : [],
+  reminders:         Array.isArray(task.reminders) ? task.reminders : [],
+  alert:             task.alert || 'none',
+  xpValue:           task.xpValue ?? 10,
+  endDate:           task.endDate || '',
+})
 
 // ── DB row ↔ app task ──────────────────────────────────────────────────────
 const fromDB = row => ({
@@ -244,21 +274,27 @@ export function scheduleTaskReminders(task) {
 }
 
 // ── Hook ──────────────────────────────────────────────────────────────────
-export function useTasks(userId) {
+export function useTasks(userId, localOnly = false) {
   const [tasks,       setTasks]       = useState([])
   const [taskLoading, setTaskLoading] = useState(false)
 
   const fetchTasks = useCallback(async () => {
     if (!userId) return
+    if (localOnly) {
+      setTasks(storage.get(PREVIEW_TASKS_KEY, []))
+      setTaskLoading(false)
+      return
+    }
     setTaskLoading(true)
     const { data, error } = await supabase
       .from('tasks').select('*').eq('user_id', userId).order('date', { ascending: true })
     if (!error && data) setTasks(data.map(fromDB))
     setTaskLoading(false)
-  }, [userId])
+  }, [userId, localOnly])
 
   useEffect(() => {
     if (!userId) { setTasks([]); return }
+    if (localOnly) { fetchTasks(); return }
     fetchTasks()
     const ch = supabase.channel(`tasks:${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks', filter: `user_id=eq.${userId}` }, p => {
@@ -267,21 +303,46 @@ export function useTasks(userId) {
         else if (p.eventType === 'DELETE') setTasks(prev => prev.filter(t => t.id !== p.old.id))
       }).subscribe()
     return () => supabase.removeChannel(ch)
-  }, [userId, fetchTasks])
+  }, [userId, fetchTasks, localOnly])
+
+  // No preview, persist every change only on this device.
+  useEffect(() => {
+    if (localOnly && userId) storage.set(PREVIEW_TASKS_KEY, tasks)
+  }, [localOnly, userId, tasks])
 
   const addTask = useCallback(async task => {
     if (!userId) return
+    if (localOnly) {
+      const newTask = localTask(task)
+      setTasks(prev => [...prev, newTask])
+      scheduleTaskAlarms(newTask).catch(() => {})
+      return
+    }
     const { data, error } = await supabase.from('tasks').insert(toDB(task, userId)).select().single()
     if (!error && data) {
       const newTask = fromDB(data)
       setTasks(prev => [...prev, newTask])
       scheduleTaskAlarms(newTask).catch(() => {})
     }
-  }, [userId])
+  }, [userId, localOnly])
 
   const toggleTask = useCallback(async id => {
     const task = tasks.find(t => t.id === id)
     if (!task) return
+    if (localOnly) {
+      if (task.goalValue > 0 && !task.done) {
+        const step   = task.goalStep || 1
+        const newVal = Math.min(task.currentValue + step, task.goalValue)
+        const isDone = newVal >= task.goalValue
+        setTasks(prev => prev.map(t => t.id === id ? { ...t, currentValue: newVal, done: isDone } : t))
+        if (isDone) addXP(task.xpValue || 20)
+        return
+      }
+      const newDone = !task.done
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, done: newDone } : t))
+      if (newDone) addXP(task.xpValue || 10)
+      return
+    }
     // Quantitative: increment by step
     if (task.goalValue > 0 && !task.done) {
       const step   = task.goalStep || 1
@@ -302,10 +363,16 @@ export function useTasks(userId) {
       setTasks(prev => prev.map(t => t.id === id ? fromDB(data) : t))
       if (newDone) { addXP(task.xpValue || 10) }
     }
-  }, [tasks, userId])
+  }, [tasks, userId, localOnly])
 
   const updateTaskValue = useCallback(async (id, newVal) => {
     const task = tasks.find(t => t.id === id); if (!task) return
+    if (localOnly) {
+      const isDone = newVal >= (task.goalValue || 1)
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, currentValue: newVal, done: isDone } : t))
+      if (isDone) addXP(task.xpValue || 20)
+      return
+    }
     const isDone = newVal >= (task.goalValue || 1)
     const { data, error } = await supabase.from('tasks')
       .update({ current_value: newVal, is_done: isDone }).eq('id', id).eq('user_id', userId).select().single()
@@ -313,13 +380,17 @@ export function useTasks(userId) {
       setTasks(prev => prev.map(t => t.id === id ? fromDB(data) : t))
       if (isDone) { addXP(task.xpValue || 20) }
     }
-  }, [tasks, userId])
+  }, [tasks, userId, localOnly])
 
   const updateSubtasks = useCallback(async (id, subtasks) => {
+    if (localOnly) {
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, subtasks } : t))
+      return
+    }
     const { data, error } = await supabase.from('tasks')
       .update({ subtasks: JSON.stringify(subtasks) }).eq('id', id).eq('user_id', userId).select().single()
     if (!error && data) setTasks(prev => prev.map(t => t.id === id ? fromDB(data) : t))
-  }, [userId])
+  }, [userId, localOnly])
 
   // updateTask accepts either updateTask(taskObj) or updateTask(id, updates)
   const updateTask = useCallback(async (taskOrId, updates) => {
@@ -335,21 +406,27 @@ export function useTasks(userId) {
       merged = taskOrId
     }
     if (!id) return
+    if (localOnly) {
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, ...merged, id } : t))
+      return { data: merged, error: null }
+    }
     const { data, error } = await supabase.from('tasks')
       .update(toDB(merged, userId)).eq('id', id).eq('user_id', userId).select().single()
     if (!error && data) setTasks(prev => prev.map(t => t.id === id ? fromDB(data) : t))
     return { data, error }
-  }, [tasks, userId])
+  }, [tasks, userId, localOnly])
 
   const deleteTask = useCallback(async id => {
+    if (localOnly) { setTasks(prev => prev.filter(t => t.id !== id)); return }
     const { error } = await supabase.from('tasks').delete().eq('id', id).eq('user_id', userId)
     if (!error) setTasks(prev => prev.filter(t => t.id !== id))
-  }, [userId])
+  }, [userId, localOnly])
 
   const clearAll = useCallback(async () => {
+    if (localOnly) { setTasks([]); return }
     const { error } = await supabase.from('tasks').delete().eq('user_id', userId)
     if (!error) setTasks([])
-  }, [userId])
+  }, [userId, localOnly])
 
   return { tasks, taskLoading, addTask, updateTask, toggleTask, updateTaskValue, updateSubtasks, deleteTask, clearAll }
 }

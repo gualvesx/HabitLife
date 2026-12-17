@@ -28,16 +28,12 @@ const getAuthErrorFromParams = ({ hashParams, searchParams }) => {
   return desc || 'Link inválido ou expirado. Solicite um novo email.'
 }
 
-const isRecoveryParams = ({ hashParams, searchParams }) =>
-  hashParams.get('type') === 'recovery' || searchParams.get('type') === 'recovery'
-
 const getInitialWindowUrl = () => (typeof window !== 'undefined' ? window.location.href : '')
 
 export function useAuth() {
-  const [user,         setUser]         = useState(null)
-  const [loading,      setLoading]      = useState(true)
-  const [error,        setError]        = useState(() => getAuthErrorFromParams(parseAuthParams(getInitialWindowUrl())))
-  const [recoveryMode, setRecoveryMode] = useState(() => isRecoveryParams(parseAuthParams(getInitialWindowUrl())))
+  const [user,    setUser]    = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error,   setError]   = useState(() => getAuthErrorFromParams(parseAuthParams(getInitialWindowUrl())))
   const mountedRef     = useRef(true)
   const handledUrlsRef = useRef(new Set())
 
@@ -51,14 +47,12 @@ export function useAuth() {
     if (urlErr) {
       if (mountedRef.current) {
         setError(urlErr)
-        setRecoveryMode(false)
         setLoading(false)
       }
       return
     }
 
     const { hashParams, searchParams } = params
-    const isRecovery   = isRecoveryParams(params)
     const accessToken  = hashParams.get('access_token')
     const refreshToken = hashParams.get('refresh_token')
     const code         = searchParams.get('code')
@@ -68,7 +62,6 @@ export function useAuth() {
     if (mountedRef.current) {
       setError('')
       setLoading(true)
-      if (isRecovery) setRecoveryMode(true)
     }
 
     try {
@@ -81,14 +74,12 @@ export function useAuth() {
       if (!mountedRef.current) return
       if (result.error) {
         setError(result.error.message || 'Link inválido ou expirado. Solicite um novo email.')
-        setRecoveryMode(false)
       } else if (result.data?.session?.user) {
         setUser(result.data.session.user)
       }
     } catch {
       if (mountedRef.current) {
         setError('Não foi possível validar o link. Tente novamente.')
-        setRecoveryMode(false)
       }
     } finally {
       if (mountedRef.current) setLoading(false)
@@ -104,13 +95,8 @@ export function useAuth() {
 
     // 1. onAuthStateChange fires reliably on all platforms including mobile Safari
     //    Set this up FIRST so we never miss the event
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mountedRef.current) return
-      if (event === 'PASSWORD_RECOVERY') {
-        setRecoveryMode(true)
-      } else if (event === 'SIGNED_OUT') {
-        setRecoveryMode(false)
-      }
       setUser(session?.user ?? null)
       setLoading(false)
     })
@@ -225,9 +211,8 @@ export function useAuth() {
       return false
     }
     setLoading(true)
-    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: getAuthRedirectUrl(),
-    })
+    // Sem redirectTo: o Supabase usa a URL padrão configurada no projeto.
+    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim())
     setLoading(false)
     if (err) {
       setError(err.message)
@@ -250,7 +235,6 @@ export function useAuth() {
       return false
     }
     if (data?.user) setUser(data.user)
-    setRecoveryMode(false)
     if (typeof window !== 'undefined' && window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname)
     }
@@ -270,7 +254,6 @@ export function useAuth() {
   const logout = useCallback(async () => {
     await supabase.auth.signOut()
     setUser(null)
-    setRecoveryMode(false)
     setError('')
   }, [])
 
@@ -289,7 +272,6 @@ export function useAuth() {
     rawUser: user,
     error,
     loading,
-    recoveryMode,
     login,
     register,
     resetPassword,

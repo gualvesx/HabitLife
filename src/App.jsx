@@ -26,12 +26,20 @@ function Splash() {
   )
 }
 
+const PREVIEW_USER = {
+  id:    'preview',
+  name:  'Preview',
+  email: 'preview@habitlife.local',
+}
+
 // Routes: 'landing' | 'auth' | 'termos' | 'privacidade'
 export default function App() {
   const { dark, toggle: toggleTheme } = useTheme()
   const auth   = useAuth()
-  const tasks  = useTasks(auth.user?.id)
-  const notifs = useNotifs(auth.user?.id)
+  const [preview, setPreview] = useState(false)
+  const activeUserId = preview ? PREVIEW_USER.id : auth.user?.id
+  const tasks  = useTasks(activeUserId, preview)
+  const notifs = useNotifs(activeUserId, preview)
   const [route, setRoute] = useState(() => (auth.error ? 'auth' : 'landing'))
 
   // Track whether we've passed the initial auth check
@@ -63,48 +71,40 @@ export default function App() {
 
   const withBanner = page => <><PWABanner />{page}</>
 
+  const taskActions = {
+    addTask:         tasks.addTask,
+    updateTask:      tasks.updateTask,
+    toggleTask:      tasks.toggleTask,
+    deleteTask:      tasks.deleteTask,
+    clearAll:        tasks.clearAll,
+    updateTaskValue: tasks.updateTaskValue,
+    updateSubtasks:  tasks.updateSubtasks,
+  }
+
+  const renderShell = (shellUser, onLogout, isPreview = false) => withBanner(
+    <AppShell
+      user={shellUser}
+      dark={dark}
+      onToggleTheme={toggleTheme}
+      onLogout={onLogout}
+      tasks={tasks.tasks}
+      taskLoading={tasks.taskLoading}
+      taskActions={taskActions}
+      notifs={notifs}
+      preview={isPreview}
+    />
+  )
+
   // Legal pages
   if (route === 'termos')      return withBanner(<TermosPage      onBack={() => setRoute('auth')} />)
   if (route === 'privacidade') return withBanner(<PrivacidadePage onBack={() => setRoute('auth')} />)
 
-  // Password recovery link clicked → show reset password screen before AppShell
-  if (auth.recoveryMode) {
-    return withBanner(
-      <AuthPage
-        onLogin={auth.login}
-        onRegister={auth.register}
-        onResetPassword={auth.resetPassword}
-        onUpdatePassword={auth.updatePassword}
-        authState={auth}
-        onTermos={() => setRoute('termos')}
-        onPrivacidade={() => setRoute('privacidade')}
-      />
-    )
-  }
+  // Preview → dashboard with local-only data (no auth, no database writes)
+  if (preview) return renderShell(PREVIEW_USER, () => setPreview(false), true)
 
   // Logged in → show app
   if (auth.user) {
-    const taskActions = {
-      addTask:         tasks.addTask,
-      updateTask:      tasks.updateTask,
-      toggleTask:      tasks.toggleTask,
-      deleteTask:      tasks.deleteTask,
-      clearAll:        tasks.clearAll,
-      updateTaskValue: tasks.updateTaskValue,
-      updateSubtasks:  tasks.updateSubtasks,
-    }
-    return withBanner(
-      <AppShell
-        user={auth.user}
-        dark={dark}
-        onToggleTheme={toggleTheme}
-        onLogout={() => { auth.logout(); setRoute('landing') }}
-        tasks={tasks.tasks}
-        taskLoading={tasks.taskLoading}
-        taskActions={taskActions}
-        notifs={notifs}
-      />
-    )
+    return renderShell(auth.user, () => { auth.logout(); setRoute('landing') })
   }
 
   if (route === 'landing') return withBanner(<LandingPage onEnter={() => setRoute('auth')} />)
@@ -114,7 +114,7 @@ export default function App() {
       onLogin={auth.login}
       onRegister={auth.register}
       onResetPassword={auth.resetPassword}
-      onUpdatePassword={auth.updatePassword}
+      onPreview={() => setPreview(true)}
       authState={auth}
       onBack={() => setRoute('landing')}
       onTermos={() => setRoute('termos')}

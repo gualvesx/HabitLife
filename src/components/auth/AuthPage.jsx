@@ -3,7 +3,6 @@ import { LoginForm }          from './LoginForm'
 import { RegisterForm }       from './RegisterForm'
 import { ConfirmEmail }       from './ConfirmEmail'
 import { ForgotPasswordForm } from './ForgotPasswordForm'
-import { ResetPasswordForm }  from './ResetPasswordForm'
 import { Icon } from '../../constants/icons'
 import { LogoIcon } from '../ui/LogoIcon'
 import s from './AuthPage.module.css'
@@ -15,7 +14,7 @@ const FEATURES = [
   { icon: Icon.Calendar, title: 'Planejamento',        desc: 'Visualize e organize tarefas em um calendário interativo.' },
 ]
 
-export function AuthPage({ onLogin, onRegister, onResetPassword, onUpdatePassword, authState, onBack, onTermos, onPrivacidade }) {
+export function AuthPage({ onLogin, onRegister, onResetPassword, onPreview, authState, onBack, onTermos, onPrivacidade }) {
   const [mode,            setMode]            = useState('login')
   const [registeredEmail, setRegisteredEmail] = useState('')
   const [forgotEmail,     setForgotEmail]     = useState('')
@@ -117,49 +116,40 @@ export function AuthPage({ onLogin, onRegister, onResetPassword, onUpdatePasswor
         )}
 
         <div className={s.formCard}>
-          {authState.recoveryMode ? (
-            <ResetPasswordForm
-              onSubmit={onUpdatePassword}
-              auth={authState}
-              onCancel={() => { authState.logout?.(); setMode('login') }}
-            />
-          ) : (
-            <>
-              <div className={s.tabs}>
-                <button
-                  className={[s.tab, mode === 'login' || mode === 'forgot' ? s.tabActive : ''].join(' ')}
-                  onClick={() => { setMode('login'); authState.clearError?.() }}
-                >Entrar</button>
-                <button
-                  className={[s.tab, mode === 'register' ? s.tabActive : ''].join(' ')}
-                  onClick={() => { setMode('register'); authState.clearError?.() }}
-                >Criar conta</button>
-              </div>
+          <div className={s.tabs}>
+            <button
+              className={[s.tab, mode === 'login' || mode === 'forgot' ? s.tabActive : ''].join(' ')}
+              onClick={() => { setMode('login'); authState.clearError?.() }}
+            >Entrar</button>
+            <button
+              className={[s.tab, mode === 'register' ? s.tabActive : ''].join(' ')}
+              onClick={() => { setMode('register'); authState.clearError?.() }}
+            >Criar conta</button>
+          </div>
 
-              {mode === 'login' && (
-                <LoginForm
-                  onSubmit={onLogin}
-                  auth={authState}
-                  onSwitch={() => { setMode('register'); authState.clearError?.() }}
-                  onForgot={typedEmail => { setForgotEmail(typedEmail || ''); setMode('forgot'); authState.clearError?.() }}
-                />
-              )}
-              {mode === 'register' && (
-                <RegisterForm
-                  onSubmit={handleRegister}
-                  auth={authState}
-                  onSwitch={() => { setMode('login'); authState.clearError?.() }}
-                />
-              )}
-              {mode === 'forgot' && (
-                <ForgotPasswordForm
-                  onSubmit={onResetPassword}
-                  auth={authState}
-                  initialEmail={forgotEmail}
-                  onBack={() => { setMode('login'); authState.clearError?.() }}
-                />
-              )}
-            </>
+          {mode === 'login' && (
+            <LoginForm
+              onSubmit={onLogin}
+              onPreview={onPreview}
+              auth={authState}
+              onSwitch={() => { setMode('register'); authState.clearError?.() }}
+              onForgot={typedEmail => { setForgotEmail(typedEmail || ''); setMode('forgot'); authState.clearError?.() }}
+            />
+          )}
+          {mode === 'register' && (
+            <RegisterForm
+              onSubmit={handleRegister}
+              auth={authState}
+              onSwitch={() => { setMode('login'); authState.clearError?.() }}
+            />
+          )}
+          {mode === 'forgot' && (
+            <ForgotPasswordForm
+              onSubmit={onResetPassword}
+              auth={authState}
+              initialEmail={forgotEmail}
+              onBack={() => { setMode('login'); authState.clearError?.() }}
+            />
           )}
         </div>
 
