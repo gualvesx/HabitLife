@@ -1,56 +1,7 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 
-function createProceduralBrain() {
-  const group = new THREE.Group()
-
-  const shellGeo = new THREE.IcosahedronGeometry(1.05, 3)
-  const pos = shellGeo.attributes.position
-  const v = new THREE.Vector3()
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i)
-    // Sculpt into two cerebral hemispheres with slight longitudinal fissure
-    const fissure = Math.exp(-Math.abs(v.x) * 8) * 0.16
-    v.x *= 0.86
-    v.y = v.y * 0.78 - fissure * 0.5
-    v.z *= 1.12
-    const fold = Math.sin(v.x * 7 + v.y * 5) * Math.cos(v.z * 6) * 0.045
-    v.addScaledVector(v.clone().normalize(), fold - fissure)
-    pos.setXYZ(i, v.x, v.y, v.z)
-  }
-  shellGeo.computeVertexNormals()
-
-  const coreMat = new THREE.MeshStandardMaterial({
-    color: 0x4c1d95,
-    emissive: 0x2e1065,
-    emissiveIntensity: 0.65,
-    roughness: 0.28,
-    metalness: 0.65,
-    transparent: true,
-    opacity: 0.82,
-  })
-  const coreMesh = new THREE.Mesh(shellGeo, coreMat)
-
-  const wireMat = new THREE.MeshBasicMaterial({
-    color: 0xa78bfa,
-    wireframe: true,
-    transparent: true,
-    opacity: 0.34,
-  })
-  const wireMesh = new THREE.Mesh(shellGeo.clone(), wireMat)
-  wireMesh.scale.setScalar(1.015)
-
-  const ptsMat = new THREE.PointsMaterial({
-    color: 0x67e8f9,
-    size: 0.032,
-    transparent: true,
-    opacity: 0.85,
-  })
-  const ptsMesh = new THREE.Points(shellGeo.clone(), ptsMat)
-
-  group.add(coreMesh, wireMesh, ptsMesh)
-  return group
-}
+const MODEL_URL = '/amethyst_cortex.glb'
 
 async function loadValidGLB(loader, url) {
   const res = await fetch(url)
@@ -105,10 +56,6 @@ export function Brain3D({ className, style }) {
     const pivot = new THREE.Group()
     scene.add(pivot)
 
-    // Render procedural brain immediately so the hero never appears blank
-    const fallbackBrain = createProceduralBrain()
-    pivot.add(fallbackBrain)
-
     let animId = null
     let mouseX = 0, mouseY = 0, targetX = 0, targetY = 0
 
@@ -130,16 +77,8 @@ export function Brain3D({ className, style }) {
         const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js')
         const loader = new GLTFLoader()
 
-        let gltf = null
-        for (const url of ['/amethyst_cortex.glb', '/cerebro.glb']) {
-          try {
-            gltf = await loadValidGLB(loader, url)
-            break
-          } catch (err) {
-            console.warn(`Brain3D load skipped (${url}):`, err.message)
-          }
-        }
-        if (!gltf || disposed) return
+        const gltf = await loadValidGLB(loader, MODEL_URL)
+        if (disposed) return
 
         const model = gltf.scene
         model.updateMatrixWorld(true)
@@ -163,7 +102,6 @@ export function Brain3D({ className, style }) {
           }
         })
 
-        pivot.remove(fallbackBrain)
         pivot.add(model)
       } catch (err) {
         console.error('Brain3D GLB failed:', err.message)
